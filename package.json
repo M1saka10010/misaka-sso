@@ -1,0 +1,21 @@
+{
+  "name": "misaka-sso",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --keep-vars --env-file .wrangler.env",
+    "cf:whoami": "wrangler whoami --env-file .wrangler.env",
+    "check": "tsc --noEmit",
+    "build": "wrangler deploy --dry-run",
+    "test": "vitest run",
+    "setup": "node scripts/setup.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "db:remote": "wrangler d1 migrations apply DB --remote --env-file .wrangler.env"
+  },
+  "dependencies": {"jose": "^6.1.0", "jpeg-js": "0.4.4", "buffer": "6.0.3"},
+  "devDependencies": {"@cloudflare/workers-types": "5.20261114.1", "typescript": "^5.9.3", "vitest": "5.1.0", "wrangler": "4.116.0", "miniflare": "4.20260730.0", "esbuild": "0.28.2"},
+  "overrides": {"miniflare": {"sharp": "0.35.5", "undici": "7.30.2"}}
+}

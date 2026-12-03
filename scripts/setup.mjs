@@ -1,0 +1,31 @@
+import { generateKeyPairSync, randomBytes, randomUUID, pbkdf2Sync } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+import { isStrongPassword, PASSWORD_RULE } from '../src/password-policy.mjs';
+const rl = createInterface({input:process.stdin,output:process.stdout});
+const sql = s => "'" + s.replaceAll("'", "''") + "'";
+try {
+  console.log('生成本地初始化文件，不连接远程数据库。已有文件不会覆盖。密码输入会显示，请在私密终端操作。');
+  const email = (await rl.question('用户邮箱: ')).trim().toLowerCase();
+  const name = (await rl.question('显示名称: ')).trim();
+  const username = (await rl.question('用户名（字母/数字/下划线，3-32 位）: ')).trim();
+  const role = (await rl.question('角色 owner/admin/user/guest（默认 owner）: ')).trim() || 'owner';
+  if (!/^[a-zA-Z0-9_]{3,32}$/.test(username) || !['owner','admin','user','guest'].includes(role)) throw new Error('用户名或角色无效');
+  const password = await rl.question(`${PASSWORD_RULE}请输入密码（输入可见）: `);
+  if (!isStrongPassword(password)) throw new Error(PASSWORD_RULE);
+  const client = (await rl.question('应用 client_id: ')).trim();
+  const uri = (await rl.question('应用回调 URL: ')).trim();
+  const url = new URL(uri);
+  if (!email.includes('@') || email.length>254 || !name || !/^[a-zA-Z0-9_-]{1,100}$/.test(client)) throw new Error('用户或应用输入不合法');
+  if (url.hash || url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))) throw new Error('回调必须是 HTTPS（本机可 HTTP），不允许 fragment 或 URL 凭据');
+  const salt = randomBytes(32).toString('base64url');
+  const hashed = `pbkdf2$100000$${salt}$${pbkdf2Sync(password,salt,100000,32,'sha256').toString('base64url')}`;
+  const {privateKey} = generateKeyPairSync('rsa',{modulusLength:2048});
+  const jwk = JSON.stringify(privateKey.export({format:'jwk'}));
+  writeFileSync('.dev.vars',`SIGNING_JWK='${jwk}'\n`,{flag:'wx',mode:0o600});
+  writeFileSync('signing.private.jwk',jwk,{flag:'wx',mode:0o600});
+  const userSql = `INSERT INTO users(id,email,name,password_hash,username,nickname,role) VALUES(${[randomUUID(),email,name,hashed,username,name,role].map(sql).join(',')});`;
+  const clientSql = `INSERT INTO clients(id,name,redirect_uris) VALUES(${[client,client,JSON.stringify([uri])].map(sql).join(',')});`;
+  writeFileSync('bootstrap.sql',`${userSql}\n${clientSql}\n`,{flag:'wx',mode:0o600});
+  console.log('已生成 .dev.vars、signing.private.jwk、bootstrap.sql。请勿提交或分享这些文件。');
+} finally { rl.close(); }

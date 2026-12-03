@@ -1,0 +1,4 @@
+CREATE TABLE avatars (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ base64 TEXT NOT NULL CHECK(length(base64)<=87384)
+);

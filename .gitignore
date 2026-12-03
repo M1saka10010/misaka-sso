@@ -1,0 +1,14 @@
+node_modules/
+.wrangler/
+.wrangler.env*
+!.wrangler.env.example
+.env
+.env.*
+wrangler.jsonc
+.mimocode/
+.dev.vars*
+dist/
+bootstrap.sql
+*.private.jwk
+.playwright-cli/
+output/playwright/

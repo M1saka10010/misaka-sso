@@ -1,0 +1,1 @@
+ALTER TABLE avatars ADD COLUMN sanitized INTEGER NOT NULL DEFAULT 0 CHECK(sanitized IN (0,1));
