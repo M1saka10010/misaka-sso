@@ -180,6 +180,7 @@ test('self-service nickname and password changes enforce ownership and revoke se
  expect((await call('/account/profile')).status).toBe(401);
  const profile=await call('/account/profile',{headers:{Cookie:session}}); const csrfCookie=cookie(profile,'sso_account_csrf'),csrf=csrfCookie.split('=')[1],cookies=session+'; '+csrfCookie;
  const passwordPage=await call('/account/password',{headers:{Cookie:session}});
+ expect(passwordPage.headers.get('Content-Security-Policy')).toContain("form-action 'self';");
  const passwordHtml=await passwordPage.text();
  expect(passwordPage.status).toBe(200);
  expect(passwordHtml).toContain('class="panel account-editor"');
@@ -357,6 +358,7 @@ test('GitHub plugin: account and OIDC login require an explicitly bound identity
     async function start(mode='login',sessionCookie='') {
       if(mode==='bind')await env.DB.prepare('INSERT OR REPLACE INTO reauth VALUES(?,?)').bind(await hash(sessionCookie.split('=')[1]),Math.floor(Date.now()/1000)+300).run();
       const page = await call(mode==='login'?'/authorize?'+query:'/',{headers:{Cookie:sessionCookie}});
+      expect(page.headers.get('Content-Security-Policy')).toContain("form-action 'self' https://github.com;");
       const csrfCookie=cookie(page,'sso_csrf');
       const res=await post('/providers/github/start',{csrf:csrfCookie.split('=')[1],mode,...(mode==='login'?{authorization:query.toString()}:{})},csrfCookie+'; '+sessionCookie);
       expect(res.status).toBe(302);

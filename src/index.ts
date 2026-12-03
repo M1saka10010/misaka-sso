@@ -288,8 +288,9 @@ export default {
       } else res = error(badForm ? 'invalid_request' : 'server_error',badForm ? 400 : 500);
     }
     res.headers.set('Cache-Control','no-store'); res.headers.set('Pragma','no-cache');
-    // Some browsers apply the form's CSP to the redirect from recovery/start to GitHub as well.
-    const formAction = r.method==='GET' && new URL(r.url).pathname==='/providers/github/recovery' ? "'self' https://github.com" : "'self'";
+    // Browsers can enforce the submitting document's form-action across the OAuth redirect.
+    const githubFormPage = r.method==='GET' && res.status===200 && ['/', '/authorize', '/providers/github/recovery'].includes(new URL(r.url).pathname);
+    const formAction = githubFormPage ? "'self' https://github.com" : "'self'";
     res.headers.set('Content-Security-Policy',`default-src 'none'; img-src 'self' data: blob:; script-src 'self'; style-src 'unsafe-inline'; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`);
     // no-referrer makes browser navigation POSTs send Origin: null, breaking our origin check.
     // same-origin preserves same-site form origins without leaking referrers cross-origin.
