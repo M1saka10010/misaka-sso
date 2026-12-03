@@ -1,6 +1,7 @@
 name: Deploy
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -16,6 +17,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
   deploy:
     name: Deploy production
+    if: github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 60
