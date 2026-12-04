@@ -13,6 +13,7 @@ export type MailMessage = { to: string; subject: string } & (
 );
 
 export async function sendMail(env: MailEnv, { to, subject, text, html }: MailMessage, fetcher: typeof fetch = fetch): Promise<void> {
+  let stage='configuration';
   try {
     const issuer = new URL(env.ISSUER);
     const local = issuer.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(issuer.hostname);
@@ -25,13 +26,21 @@ export async function sendMail(env: MailEnv, { to, subject, text, html }: MailMe
     if (!key || !from || /[\r\n]/.test(from) || !subject.trim() || /[\r\n]/.test(subject) ||
         !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to) || (!text && !html)) throw new Error('mail_failed');
 
+    stage='request';
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [to], subject, text, html }),
     });
-    if (!response.ok) throw new Error('mail_failed');
-  } catch {
+    if (!response.ok) {
+      stage='http';
+      const detail = await response.json().catch(() => null) as {name?:unknown}|null;
+      const kind = typeof detail?.name === 'string' ? detail.name.slice(0,80) : 'unknown';
+      console.error('Mail delivery failed',JSON.stringify({stage,status:response.status,kind}));
+      throw new Error('mail_failed');
+    }
+  } catch (error) {
+    if (stage !== 'http') console.error('Mail delivery failed',JSON.stringify({stage,error:error instanceof Error ? error.name : 'unknown'}));
     throw new Error('mail_failed');
   }
 }

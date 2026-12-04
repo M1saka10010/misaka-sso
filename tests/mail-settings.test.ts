@@ -103,6 +103,27 @@ test('invalid encrypted settings fail closed instead of using the environment ke
   expect((await form()).html).toContain('配置不可用');
 });
 
+test('Resend rejection logs only safe status and error category',async()=>{
+  const request=vi.fn(async()=>Response.json({name:'validation_error',message:'do not log user@example.test'},{status:422}));
+  const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+  try {
+    await expect(sendMail(env,message,request)).rejects.toThrow('mail_failed');
+    const output=log.mock.calls.flat().join(' ');
+    expect(output).toContain('422');
+    expect(output).toContain('validation_error');
+    expect(output).not.toContain('environment-key');
+    expect(output).not.toContain(message.to);
+    expect(output).not.toContain(message.subject);
+    expect(output).not.toContain(message.text);
+    expect(output).not.toContain('do not log');
+    log.mockClear();
+    request.mockRejectedValue(new TypeError('fetch failed'));
+    await expect(sendMail(env,message,request)).rejects.toThrow('mail_failed');
+    expect(log.mock.calls.flat().join(' ')).toContain('"stage":"request"');
+    expect(log.mock.calls.flat().join(' ')).toContain('TypeError');
+  } finally {log.mockRestore();}
+});
+
 test('saving requires the encryption root key',async()=>{
   delete env.CONFIG_ENCRYPTION_KEY;
   const f=await form();
