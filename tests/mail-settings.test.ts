@@ -50,6 +50,7 @@ test('environment settings remain a fallback and are not exposed as secrets',asy
   const request=fetcher();
   await sendMail(env,message,request);
   const [,init]=request.mock.lastCall!;
+  expect(init?.redirect).toBe('manual');
   expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer environment-key');
   expect(JSON.parse(String(init?.body)).from).toBe('env@example.test');
 });

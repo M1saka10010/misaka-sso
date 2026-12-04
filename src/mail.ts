@@ -28,7 +28,7 @@ export async function sendMail(env: MailEnv, { to, subject, text, html }: MailMe
 
     stage='request';
     const response = await fetcher('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [to], subject, text, html }),
     });
