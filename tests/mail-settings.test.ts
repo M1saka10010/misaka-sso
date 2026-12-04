@@ -59,8 +59,8 @@ test('admin saves encrypted Resend settings and blank keys preserve concurrent r
   let f=await form();
   await db.prepare('DELETE FROM reauth').run();
   const blocked=await post({csrf:f.csrf,from_address:'mail@example.test',api_key:'backend-secret'},f.cookies);
-  expect(blocked.status).toBe(403);
-  expect(await blocked.text()).toContain('/account/reauth?return_to=%2Fadmin%2Fmail');
+  expect(blocked.status).toBe(303);
+  expect(blocked.headers.get('Location')).toBe('/account/reauth?return_to=%2Fadmin%2Fmail');
   expect(await mailConfig()).toBeNull();
   await db.prepare('INSERT INTO reauth VALUES(?,unixepoch()+300)').bind(await hash(token)).run();
 
@@ -146,7 +146,8 @@ test('mail settings recheck reauthentication in the final transaction',async()=>
   }});
   try {
     const response=await post({csrf:f.csrf,from_address:'mail@example.test',api_key:'backend-secret'},f.cookies);
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('Location')).toBe('/account/reauth?return_to=%2Fadmin%2Fmail');
     expect(batches).toBe(2);
     expect(await mailConfig()).toBeNull();
   } finally {env.DB=real;}

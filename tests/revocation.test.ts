@@ -76,7 +76,8 @@ for (const mutation of mutations) {
     } });
     const response = await post(mutation.path, { ...mutation.fields, ...revision, csrf: cc.split('=')[1] } as Record<string, string>, session + '; ' + cc);
     expect(batches).toBe(2);
-    expect(response.status).toBe(revocation === 'none' ? 303 : 403);
+    expect(response.status).toBe(303);
+    if (revocation !== 'none') expect(response.headers.get('Location')).toMatch(/^\/account\/reauth\?return_to=/);
     const after = await rows(mutation.table);
     if (revocation === 'none') expect(after).not.toEqual(before);
     else if (mutation.table === 'users') expect(after.filter(row => row.id !== 'actor')).toEqual(before.filter(row => row.id !== 'actor'));
@@ -100,7 +101,9 @@ test.each(['password','save','create'])('role hierarchy rechecked at commit: %s'
   }});
   const fields={csrf:cc.split('=')[1],id:'target',email:'new@example.com',username:'new_user',nickname:'New',
     role:action==='create'?'admin':'user',password:'NewTarget1!',confirm_password:'NewTarget1!'};
-  expect((await post('/admin/users/'+action,fields,session+'; '+cc)).status).toBe(403);
+  const response=await post('/admin/users/'+action,fields,session+'; '+cc);
+  expect(response.status).toBe(303);
+  expect(response.headers.get('Location')).toMatch(/^\/account\/reauth\?return_to=/);
   expect(batches).toBe(2);
   expect(await db.prepare("SELECT 1 FROM users WHERE username='new_user'").first()).toBeNull();
   expect(await db.prepare("SELECT password_hash FROM users WHERE id='target'").first('password_hash')).toBe(storedPassword);

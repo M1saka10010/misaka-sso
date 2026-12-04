@@ -40,7 +40,7 @@ export async function social(r:Request,e:Env,h:Helpers):Promise<Response|null> {
     if (!binding && !accountLogin && p.get('mode') !== 'login') return fail('invalid_request');
     const user = await h.session(r,e);
     if (binding && !user) return fail('login_required',401);
-    if(binding && !await recentlyVerified(e,h.cookie(r,e,'session')))return reauthRequired('/',e.SITE_TITLE);
+    if(binding && !await recentlyVerified(e,h.cookie(r,e,'session')))return reauthRequired('/');
     if(await h.limited(e,'oauth-start:'+(r.headers.get('CF-Connecting-IP') || 'local'),30))return tooManyAttempts(900,r,e.SITE_TITLE);
     const auth = accountLogin ? '@account' : p.get('authorization') || '';
     if (!binding && !accountLogin && !await h.authorization(new URLSearchParams(auth),e)) return fail('invalid_request');

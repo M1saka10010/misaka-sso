@@ -31,7 +31,7 @@ export async function accountEmail(r:Request,e:Env,h:AccountHelpers,user:User):P
   const kind=confirm?'email_confirm_csrf':'email_change_csrf';
   const session=h.cookie(r,e,'session'),sessionHash=await hash(session);
   const fail=(message:string,status:number)=>renderPage('修改邮箱',`<section class="panel account-editor"><p class="notice error" role="alert">${escape(message)}</p><div class="form-actions"><a class="button secondary" href="/">返回账户中心</a><a class="button" href="${requestPath}">返回修改邮箱</a></div></section>`,{layout:'account',siteTitle:e.SITE_TITLE,status});
-  if(!await recentlyVerified(e,session)) return reauthRequired(path,e.SITE_TITLE);
+  if(!await recentlyVerified(e,session)) return reauthRequired(path);
   if(r.method!=='GET' && r.method!=='POST') return new Response(null,{status:405,headers:{Allow:'GET, POST'}});
   const pending=confirm || r.method==='GET'
     ? await e.DB.prepare('SELECT email FROM email_changes WHERE user_id=? AND session_hash=? AND expires_at>unixepoch()').bind(user.id,sessionHash).first<string>('email')
@@ -83,7 +83,7 @@ export async function accountEmail(r:Request,e:Env,h:AccountHelpers,user:User):P
     for(const name of ['session','email_change_csrf','email_confirm_csrf']) h.setCookie(res,e,name,'',0);
     return res;
   } catch(err) {
-    if(err instanceof WriteGuardRejected) return reauthRequired(path,e.SITE_TITLE);
+    if(err instanceof WriteGuardRejected) return reauthRequired(path);
     throw err;
   }
 }

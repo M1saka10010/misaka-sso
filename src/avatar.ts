@@ -156,7 +156,7 @@ export async function avatar(r:Request,e:Env,h:Helpers):Promise<Response|null> {
  if(id!==user.id && !canManageRole(user.role,target.role)) return avatarError('无法修改头像','你没有权限修改此账号的头像。',403,'/',e.SITE_TITLE);
  const adminTarget=id!==user.id;
  const selfPath='/account/avatar?id='+encodeURIComponent(id);
- if(r.method==='GET' && adminTarget && !await recentlyVerified(e,h.cookie(r,e,'session'))) return reauthRequired(selfPath,e.SITE_TITLE);
+ if(r.method==='GET' && adminTarget && !await recentlyVerified(e,h.cookie(r,e,'session'))) return reauthRequired(selfPath);
  if(r.method==='POST') {
   if(r.headers.get('Origin')!==e.ISSUER) return avatarError('头像未保存','请求来源校验失败，请重新打开头像页面。',403,selfPath,e.SITE_TITLE);
   const p=await h.form(r,280000); const csrf=h.cookie(r,e,'avatar_csrf');
@@ -167,7 +167,7 @@ export async function avatar(r:Request,e:Env,h:Helpers):Promise<Response|null> {
   if(adminTarget) {
    try {await guardedAdminWrite(e.DB,user.id,token,[],{targetId:id});}
    catch(err) {
-    if(err instanceof WriteGuardRejected) return reauthRequired(selfPath,e.SITE_TITLE);
+    if(err instanceof WriteGuardRejected) return reauthRequired(selfPath);
     throw err;
    }
   }

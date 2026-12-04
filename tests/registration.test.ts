@@ -102,9 +102,13 @@ test('account email changes require local reauthentication and proof of the new 
   const session=await login();
   expect(await (await get('/',session)).text()).toContain('href="/account/email"');
   expect((await get(path)).status).toBe(401);
-  expect((await get(path,session)).status).toBe(403);
-  const auth=await form('/account/reauth?return_to=%2Faccount%2Femail','/account/reauth',session);
-  expect(await (await post('/account/reauth',{csrf:auth.csrf,password,return_to:path},auth.cookies)).text()).toContain('href="/account/email"');
+  const gated=await get(path,session);
+  expect(gated.status).toBe(303);
+  expect(gated.headers.get('Location')).toBe('/account/reauth?return_to=%2Faccount%2Femail');
+  const auth=await form(gated.headers.get('Location')!,'/account/reauth',session);
+  const verified=await post('/account/reauth',{csrf:auth.csrf,password,return_to:path},auth.cookies);
+  expect(verified.status).toBe(303);
+  expect(verified.headers.get('Location')).toBe(path);
   const f=await form(path,path,session);
   const submit=(address:string)=>post(path,{email:address,csrf:f.csrf},f.cookies);
   expect((await post(path,{email,csrf:'wrong'},f.cookies)).status).toBe(403);

@@ -112,7 +112,8 @@ test.each(['early','late','invalid','role'])('denied avatar %s has no success au
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const response=await avatar(post('/account/avatar?id=target',{action:'save',base64:denial==='invalid'?'bad':image}),env,helpers);
- expect(response?.status).toBe(denial==='invalid'?400:403);
+ expect(response?.status).toBe(denial==='invalid'?400:denial==='early'?303:403);
+ if(denial==='early')expect(response?.headers.get('Location')).toContain('/account/reauth?return_to=');
  expect(await rows('security_events')).toEqual([]);
  expect((await rows('avatars')).find(row=>row.user_id==='target')!.base64).toBe('original');
 });

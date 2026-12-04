@@ -75,8 +75,8 @@ for(const action of ['save','remove']){
  test.each(['demotion','no reauth','expired reauth'])('admin avatar '+action+': %s rejected before decoding',async change=>{
   await admin();await revoke(change);const before=await rows('avatars'),calls=atBatch(99,'none');
   const res=await avatar(post('/account/avatar?id=target',{action,base64:'not a jpeg'}),env,helpers);
-  expect(res?.status).toBe(403);expect(calls()).toBe(1);expect(await rows('avatars')).toEqual(before);
-  expect(await res!.text()).toContain('/account/reauth');
+  expect(res?.status).toBe(303);expect(calls()).toBe(1);expect(await rows('avatars')).toEqual(before);
+  expect(res?.headers.get('Location')).toContain('/account/reauth');
   expect(await rows('write_guards')).toEqual([]);
  });
 }
@@ -89,7 +89,7 @@ test.each(['logout','disable','binding','expired reauth','address taken','expire
   await db.prepare("INSERT INTO email_changes VALUES('actor',?,?,?,unixepoch()+600)").bind(sessionHash,next,await hash(code)).run();
   const calls=atBatch(1,change);
   const res=await account(post('/account/email/confirm',{code}),env,helpers);
-  expect(calls()).toBe(1);expect([400,403]).toContain(res?.status);
+  expect(calls()).toBe(1);expect([400,303]).toContain(res?.status);
   expect(await db.prepare("SELECT email,email_verified_at FROM users WHERE id='actor'").first()).toEqual({email:'actor@example.com',email_verified_at:null});
   expect(await rows('write_guards')).toEqual([]);
 });

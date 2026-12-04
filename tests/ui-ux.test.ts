@@ -16,13 +16,11 @@ test('safe return targets stay on known local GET pages', () => {
   expect(safeReturnTo('https://evil.example/', '/')).toBe('/');
 });
 
-test('reauthentication actions are grouped and retain the safe destination', async () => {
-  const response = reauthRequired('/admin/appearance','内部SSO');
-  expect(response.status).toBe(403);
-  const html = await response.text();
-  expect(html).toContain('class="panel account-editor"');
-  expect(html).toContain('aria-label="内部SSO 首页"');
-  expect(html).toContain('<div class="page-actions"><a class="button" href="/account/reauth?return_to=%2Fadmin%2Fappearance">验证身份</a><a class="button secondary" href="/admin/appearance">返回原页面</a></div>');
+test('reauthentication redirects once and retains only a safe destination', () => {
+  const response = reauthRequired('/admin/appearance');
+  expect(response.status).toBe(303);
+  expect(response.headers.get('Location')).toBe('/account/reauth?return_to=%2Fadmin%2Fappearance');
+  expect(reauthRequired('https://evil.example/').headers.get('Location')).toBe('/account/reauth?return_to=%2F');
 });
 
 test('shared layouts use concise Chinese copy and reliable navigation styles', async () => {

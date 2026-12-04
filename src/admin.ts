@@ -58,7 +58,7 @@ export async function admin(r:Request,e:Env,h:Helpers):Promise<Response|null> {
     h.setCookie(res,e,'csrf',csrf,600); return res;
   }
   if (!isStaff(user.role)) return fail('只有主人或管理员可以访问管理后台',403);
-  if(r.method==='GET' && reauthPages.has(url.pathname) && !await recentlyVerified(e,h.cookie(r,e,'session'))) return reauthRequired(url.pathname+url.search,e.SITE_TITLE);
+  if(r.method==='GET' && reauthPages.has(url.pathname) && !await recentlyVerified(e,h.cookie(r,e,'session'))) return reauthRequired(url.pathname+url.search);
   if (r.method==='POST') {
     if (r.headers.get('Origin')!==e.ISSUER) return fail('请求来源校验失败',403);
     const p=await h.form(r); const csrf=h.cookie(r,e,'admin_csrf');
@@ -205,7 +205,7 @@ export async function admin(r:Request,e:Env,h:Helpers):Promise<Response|null> {
       if (err instanceof WriteGuardRejected) {
         const targetId=p.get('id') || '';
         const target=url.pathname==='/admin/users/create'?'/admin/users/new':url.pathname==='/admin/clients/create'?'/admin/clients/new':url.pathname==='/admin/users/save'||url.pathname==='/admin/users/password'?'/admin/users/edit?id='+encodeURIComponent(targetId):url.pathname==='/admin/clients/save'?'/admin/clients/edit?id='+encodeURIComponent(targetId):url.pathname==='/admin/providers/github'?'/admin/providers':url.pathname==='/admin/appearance'?'/admin/appearance':url.pathname==='/admin/mail'?'/admin/mail':'/admin/registration';
-        return reauthRequired(target,e.SITE_TITLE);
+        return reauthRequired(target);
       }
       throw err;
     }
