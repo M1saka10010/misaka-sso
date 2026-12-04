@@ -13,7 +13,7 @@ import {reauthenticate} from './reauth';
 import {hasDuplicateParameters} from './parameters';
 import {ipRateLimit,tooManyAttempts,type RateLimitEnv} from './rate-limit';
 import type {MailEnv} from './mail';
-import {isEmailVerified,recovery,sendRecoveryEmail} from './recovery';
+import {isEmailVerified,recovery,sendRecoveryEmail,verificationEmailCoolingDown} from './recovery';
 export interface Env extends ProviderEnv, RateLimitEnv, MailEnv { DB: D1Database; ISSUER: string; KEY_ID: string; SIGNING_JWK: string; DEV_HTTP_ORIGIN?: string; CONFIG_ENCRYPTION_KEY?:string; GITHUB_CONFIG_GENERATION?:number; SITE_TITLE?:string }
 export type User = { id: string; email: string; name: string; password_hash: string; username:string; nickname:string; role:Role; auth_version:number; email_verified_at:number|null; email_verification_required:number };
 type Client = { id: string; name: string; redirect_uris: string; auth_version:number };
@@ -212,13 +212,17 @@ async function route(r: Request, e: Env, ctx?: ExecutionContext): Promise<Respon
     if (adminLogin && !isStaff(user.role)) return renderErrorPage('无法进入管理后台','只有主人或管理员可以登录后台。你的账户仍可访问个人账户中心。',403,'/','返回账户中心',e.SITE_TITLE);
     if (user.email_verification_required===1 && user.email_verified_at===null) {
       const continuation=client?'/authorize?'+auth.toString():adminLogin?'/admin':'/';
-      let message='邮箱尚未验证，验证邮件已重新发送。请查收邮件并完成验证后再登录。',status=200;
-      if(await limited(e,'recovery-email:verify_email:'+email,3)) {message='邮箱尚未验证。验证邮件发送过于频繁，请稍后再登录重试。';status=429;}
-      else {
-        try {await sendRecoveryEmail(e,'verify_email',user.email,continuation);}
-        catch(err) {
-          if(!(err instanceof Error) || err.message!=='mail_failed') throw err;
-          message='邮箱尚未验证，验证邮件暂时发送失败。请稍后重新登录重试。';status=503;
+      let message='验证邮件已发送。请检查收件箱；如需重新发送，请在 2 分钟后重试。',status=200;
+      if(!await verificationEmailCoolingDown(e,user.id)) {
+        if(await limited(e,'recovery-email:verify_email:'+email,3)) {message='邮箱尚未验证。验证邮件发送过于频繁，请稍后再登录重试。';status=429;}
+        else {
+          try {
+            if(await sendRecoveryEmail(e,'verify_email',user.email,continuation)) message='邮箱尚未验证，验证邮件已重新发送。请查收邮件并完成验证后再登录。';
+          }
+          catch(err) {
+            if(!(err instanceof Error) || err.message!=='mail_failed') throw err;
+            message='邮箱尚未验证，验证邮件暂时发送失败。请稍后重新登录重试。';status=503;
+          }
         }
       }
       const tone=status===200?'':status===429?' warning':' error';

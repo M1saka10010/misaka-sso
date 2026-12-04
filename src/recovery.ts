@@ -24,12 +24,17 @@ const eligible = (purpose: EmailPurpose) => purpose === 'verify_email'
   ? 'u.email_verified_at IS NULL' : "u.email_verified_at IS NOT NULL AND u.password_hash LIKE 'pbkdf2$%'";
 const confirmPath = (purpose: EmailPurpose) => purpose === 'verify_email' ? '/verify-email' : '/reset-password';
 const title = (purpose: EmailPurpose) => purpose === 'verify_email' ? '验证邮箱' : '重置密码';
+const verificationCooldown = 120;
 
-/** Callers handling public requests must rate limit before scheduling this work. */
-export async function sendRecoveryEmail(e: RecoveryEnv, purpose: EmailPurpose, address: string, returnTo = ''): Promise<void> {
+export async function verificationEmailCoolingDown(e:Env,userId:string):Promise<boolean> {
+  return Boolean(await e.DB.prepare("SELECT 1 FROM account_action_tokens WHERE user_id=? AND purpose='verify_email' AND issued_at>unixepoch()-? AND expires_at>unixepoch()").bind(userId,verificationCooldown).first());
+}
+
+/** Callers handling public requests must rate limit before scheduling this work. Returns true only when a message was sent. */
+export async function sendRecoveryEmail(e: RecoveryEnv, purpose: EmailPurpose, address: string, returnTo = ''): Promise<boolean> {
   const email = address.trim().toLowerCase();
   const continuation = safeReturnTo(returnTo);
-  if (email.length > 254 || !emailFormat.test(email)) return;
+  if (email.length > 254 || !emailFormat.test(email)) return false;
   const token = random(), digest = await hash(token);
   const recipient = await e.DB.prepare(`INSERT INTO account_action_tokens
     (token_hash,purpose,user_id,user_version,email_snapshot,issued_at,expires_at)
@@ -37,14 +42,17 @@ export async function sendRecoveryEmail(e: RecoveryEnv, purpose: EmailPurpose, a
     WHERE u.email=? AND u.disabled=0 AND ${eligible(purpose)}
     ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=excluded.token_hash,user_version=excluded.user_version,
       email_snapshot=excluded.email_snapshot,issued_at=excluded.issued_at,expires_at=excluded.expires_at
-    RETURNING email_snapshot`).bind(digest, purpose, purpose === 'verify_email' ? 3600 : 900, email).first<string>('email_snapshot');
-  if (!recipient) return;
+    WHERE account_action_tokens.purpose!='verify_email' OR account_action_tokens.issued_at<=unixepoch()-?
+      OR account_action_tokens.expires_at<=unixepoch()
+    RETURNING email_snapshot`).bind(digest, purpose, purpose === 'verify_email' ? 3600 : 900, email,verificationCooldown).first<string>('email_snapshot');
+  if (!recipient) return false;
   const link = new URL(confirmPath(purpose), e.ISSUER);
   link.searchParams.set('token', token);
   if (continuation) link.searchParams.set('return_to', continuation);
   try {
     await sendMail(e, {to: recipient, subject: 'Misaka SSO · ' + title(purpose),
       text: `请打开以下链接${title(purpose)}：\n${link.href}\n如果不是你本人发起，请忽略此邮件，不要确认或转发链接。`});
+    return true;
   } catch (err) {
     await e.DB.prepare('DELETE FROM account_action_tokens WHERE token_hash=?').bind(digest).run();
     throw err;
@@ -149,7 +157,7 @@ export async function recovery(r: Request, e: RecoveryEnv, h: RecoveryHelpers): 
       return response;
     }
     if (!await h.limited(e, 'recovery-email:' + purpose + ':' + email, 3)) {
-      h.waitUntil(sendRecoveryEmail(e, purpose, email, returnTo));
+      h.waitUntil(sendRecoveryEmail(e, purpose, email, returnTo).then(()=>{}));
     }
     return page(e,heading, '<p class="notice success" role="status">如果此邮箱符合条件，我们会向它发送邮件。请检查收件箱和垃圾邮件文件夹。</p>' + homeFor(returnTo));
   }

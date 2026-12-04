@@ -160,15 +160,21 @@ test('account email changes require local reauthentication and proof of the new 
   expect((await post('/login',{destination:'account',email,password,csrf:l.csrf},l.cookies)).status).toBe(302);
 });
 
-test('registration verification and forgotten password use distinct one-time email links', async () => {
+test('registration verification uses a 120-second resend cooldown and distinct one-time recovery links', async () => {
   expect(await (await get('/')).text()).not.toContain('重新发送验证邮件');
   await toggle('1');
   const reg = await form('/register');
   expect((await post('/register', {...applicant, csrf:reg.csrf}, reg.cookies)).status).toBe(303);
   const pending = await tryLogin(password);
   expect(pending.status).toBe(200);
-  expect(await pending.text()).toContain('验证邮件已重新发送');
+  expect(await pending.text()).toContain('请在 2 分钟后重试');
   expect(pending.headers.getSetCookie().some(c => c.startsWith('sso_session='))).toBe(false);
+  expect(mailFetch).toHaveBeenCalledTimes(1);
+  await env.DB.prepare('UPDATE account_action_tokens SET issued_at=unixepoch()-121').run();
+  const retries=await Promise.all([tryLogin(password),tryLogin(password)]);
+  const retryText=await Promise.all(retries.map(response=>response.text()));
+  expect(retryText.filter(text=>text.includes('验证邮件已重新发送'))).toHaveLength(1);
+  expect(retryText.filter(text=>text.includes('请在 2 分钟后重试'))).toHaveLength(1);
   expect(mailFetch).toHaveBeenCalledTimes(2);
   const forgot = await form('/forgot-password');
   const requestReset = (email:string) => post('/forgot-password', {email, csrf:forgot.csrf}, forgot.cookies);
