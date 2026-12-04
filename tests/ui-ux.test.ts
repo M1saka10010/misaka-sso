@@ -27,7 +27,9 @@ test('shared layouts use concise Chinese copy and reliable navigation styles', a
   const html = renderPage('用户管理', '<section class="panel">内容</section>', {layout: 'admin', active: 'users'});
   expect(html).toBeInstanceOf(Response);
   const text = await html.text();
-  expect(text).toContain('class="sidebar-account" href="/">我的账户</a>');
+  expect(text).toContain('class="sidebar-account"><a href="/">我的账户</a></div>');
+  expect(text).toContain('.sidebar nav .sidebar-account { margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--line); }');
+  expect(text).toContain('.sidebar nav .sidebar-account { margin: 0 0 0 6px; padding: 0; border-top: 0; border-left: 1px solid var(--line); }');
   expect(text).toContain('href="/admin/appearance"');
   expect(text).toContain('href="/admin/mail"');
   expect(text).not.toContain('<header class="topbar"><span>管理后台</span><a');

@@ -67,7 +67,7 @@ small { font-size: 12px; }
 .sidebar nav a { display: block; padding: 10px 12px; border-radius: 7px; color: #4b5565; font-weight: 500; }
 .sidebar nav a[aria-current="page"] { color: var(--blue); background: var(--soft); font-weight: 600; }
 .sidebar nav a:hover { background: var(--bg); text-decoration: none; }
-.sidebar nav .sidebar-account { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); border-radius: 0; }
+.sidebar nav .sidebar-account { margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--line); }
 .workspace { margin-left: 220px; min-width: 0; }
 .topbar { min-height: 60px; border-bottom: 1px solid var(--line); background: var(--surface); padding: 12px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .topbar span { font-weight: 600; }
@@ -256,7 +256,7 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   .sidebar .brand { margin: 0 4px 14px; }
   .sidebar nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 3px; }
   .sidebar nav a { padding: 8px 12px; white-space: nowrap; }
-  .sidebar nav .sidebar-account { margin: 0 0 0 6px; padding: 8px 12px; border-top: 0; border-left: 1px solid var(--line); }
+  .sidebar nav .sidebar-account { margin: 0 0 0 6px; padding: 0; border-top: 0; border-left: 1px solid var(--line); }
   .workspace { margin-left: 0; }
   .topbar { min-height: 52px; padding: 10px 16px; }
   .content { padding: 24px 16px 40px; }
@@ -339,7 +339,7 @@ export function renderPage(title: string, body: string, options: PageOptions = {
   let content: string;
   if (options.layout === 'admin') {
     const links = [['users', '/admin', '用户管理'], ['clients', '/admin/clients', '应用管理'], ['providers', '/admin/providers', '身份渠道'], ['mail', '/admin/mail', '邮件设置'], ['registration', '/admin/registration', '注册设置'], ['appearance', '/admin/appearance', '界面设置']];
-    content = '<aside class="sidebar">' + brand + '<nav aria-label="管理导航">' + links.map(([key, url, label]) => '<a href="' + url + '" ' + (options.active === key ? 'aria-current="page"' : '') + '>' + label + '</a>').join('') + '<a class="sidebar-account" href="/">我的账户</a></nav></aside><div class="workspace"><header class="topbar"><span>管理后台</span></header><main class="content" id="main" tabindex="-1">' + heading + body + '</main></div>';
+    content = '<aside class="sidebar">' + brand + '<nav aria-label="管理导航">' + links.map(([key, url, label]) => '<a href="' + url + '" ' + (options.active === key ? 'aria-current="page"' : '') + '>' + label + '</a>').join('') + '<div class="sidebar-account"><a href="/">我的账户</a></div></nav></aside><div class="workspace"><header class="topbar"><span>管理后台</span></header><main class="content" id="main" tabindex="-1">' + heading + body + '</main></div>';
   } else if (options.layout === 'auth') {
     content = '<div class="auth-shell"><header class="auth-top">' + brand + '</header><div class="' + (options.authWide ? 'auth-main auth-main-wide' : 'auth-main') + '"><main id="main" tabindex="-1"' + (options.authWide ? ' class="auth-wide"' : '') + '>' + heading + body + '</main></div></div>';
   } else {
