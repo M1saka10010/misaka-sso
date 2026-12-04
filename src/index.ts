@@ -161,10 +161,11 @@ async function route(r: Request, e: Env, ctx?: ExecutionContext): Promise<Respon
     if (user) {
       const identities = await e.DB.prepare('SELECT provider,subject FROM identities WHERE user_id=?').bind(user.id).all<{provider:string;subject:string}>();
       topActions=(isStaff(user.role)?'<a class="button secondary small" href="/admin">管理后台</a>':'')+'<form method="post" action="/logout"><input type="hidden" name="csrf" value="'+csrf+'"><button class="secondary small" type="submit">退出登录</button></form>';
-      body='<section class="panel profile-panel"><div class="profile-head">'+avatarImage(user.id)+'<div><h2>'+esc(user.nickname)+'</h2><p class="muted">'+esc(user.email)+'</p><span class="badge">'+esc(roleLabel(user.role))+'</span></div></div><a class="button secondary" href="/account/avatar">更换头像</a></section><div class="account-grid"><section class="panel"><h2>个人资料</h2><dl class="details-grid"><dt>用户名</dt><dd>'+esc(user.username)+'</dd><dt>昵称</dt><dd><div class="nickname-editor"><span id="nickname-value">'+esc(user.nickname)+'</span><a id="nickname-edit" class="inline-edit" href="/account/profile" aria-controls="nickname-form" aria-expanded="false">编辑</a><form id="nickname-form" method="post" action="/account/profile" hidden><input type="hidden" name="csrf" value="'+csrf+'"><label class="visually-hidden" for="nickname-input">昵称</label><input id="nickname-input" name="nickname" value="'+esc(user.nickname)+'" required maxlength="100" autocomplete="nickname"><button type="submit" class="small">保存</button><button id="nickname-cancel" type="button" class="small secondary">取消</button></form></div></dd><dt>邮箱</dt><dd>'+esc(user.email)+'</dd></dl></section><section class="panel"><h2>关联身份</h2><p class="muted">绑定后，可使用第三方账户登录本站。</p>'+bindingCards(e,csrf,identities.results)+'</section></div><section class="panel account-security"><div><h2>密码与登录</h2><p class="muted">修改密码后，所有中央登录会话都会失效，需要重新登录。</p></div><a class="button secondary" href="/account/password">修改密码</a></section>';
+      body='<section class="panel profile-panel"><div class="profile-head">'+avatarImage(user.id)+'<div><h2>'+esc(user.nickname)+'</h2><p class="muted">'+esc(user.email)+'</p><span class="badge">'+esc(roleLabel(user.role))+'</span></div></div><a class="button secondary" href="/account/avatar">更换头像</a></section><div class="account-grid"><section class="panel"><h2>个人资料</h2><dl class="details-grid"><dt>用户名</dt><dd>'+esc(user.username)+'</dd><dt>昵称</dt><dd><div class="nickname-editor"><span id="nickname-value">'+esc(user.nickname)+'</span><a id="nickname-edit" class="inline-edit" href="/account/profile" aria-controls="nickname-form" aria-expanded="false">编辑</a><form id="nickname-form" method="post" action="/account/profile" hidden><input type="hidden" name="csrf" value="'+csrf+'"><label class="visually-hidden" for="nickname-input">昵称</label><input id="nickname-input" name="nickname" value="'+esc(user.nickname)+'" required maxlength="100" autocomplete="nickname"><button type="submit" class="small">保存</button><button id="nickname-cancel" type="button" class="small secondary">取消</button></form></div></dd><dt>邮箱</dt><dd>'+esc(user.email)+' <a class="inline-edit" href="/account/email">修改邮箱</a></dd></dl></section><section class="panel"><h2>关联身份</h2><p class="muted">绑定后，可使用第三方账户登录本站。</p>'+bindingCards(e,csrf,identities.results)+'</section></div><section class="panel account-security"><div><h2>密码与登录</h2><p class="muted">修改密码后，所有中央登录会话都会失效，需要重新登录。</p></div><a class="button secondary" href="/account/password">修改密码</a></section>';
     }
     if(!user && await registrationEnabled(e)) body+='<div class="auth-links"><p>还没有账号？<a href="/register'+(returnTo?'?return_to='+encodeURIComponent(returnTo):'')+'">注册账号</a></p></div>';
     if(!user && u.searchParams.get('registered')==='1') body='<p class="notice success" role="status">注册成功。请查收验证邮件，确认邮箱后再登录；如未收到，使用注册邮箱和密码登录即可重新发送。</p>'+body;
+    if(!user && u.searchParams.get('email_changed')==='1') body='<p class="notice success" role="status">邮箱已修改。请使用新邮箱重新登录。</p>'+body;
     if(user && u.searchParams.has('profile_saved')) body='<p class="notice success" role="status">昵称已保存。</p>'+body;
     if(!user && u.searchParams.has('password_changed')) body='<p class="notice success" role="status">密码已修改，请使用新密码重新登录。</p>'+body;
     if(user) body+='<script src="/assets/account.js" defer></script>';
@@ -289,7 +290,7 @@ export default {
     }
     res.headers.set('Cache-Control','no-store'); res.headers.set('Pragma','no-cache');
     // Browsers can enforce the submitting document's form-action across the OAuth redirect.
-    const githubFormPage = r.method==='GET' && res.status===200 && ['/', '/authorize', '/providers/github/recovery'].includes(new URL(r.url).pathname);
+    const githubFormPage = r.method==='GET' && res.status===200 && ['/', '/authorize'].includes(new URL(r.url).pathname);
     const formAction = githubFormPage ? "'self' https://github.com" : "'self'";
     res.headers.set('Content-Security-Policy',`default-src 'none'; img-src 'self' data: blob:; script-src 'self'; style-src 'unsafe-inline'; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`);
     // no-referrer makes browser navigation POSTs send Origin: null, breaking our origin check.
@@ -300,6 +301,6 @@ export default {
     return res;
   },
   async scheduled(_event: ScheduledEvent, e: Env) {
-    await e.DB.batch(['sessions','codes','rate_limits','oauth_states','github_recovery_states','account_action_tokens'].map(t => e.DB.prepare(`DELETE FROM ${t} WHERE expires_at<=?`).bind(now())));
+    await e.DB.batch(['sessions','codes','rate_limits','oauth_states','account_action_tokens','email_changes'].map(t => e.DB.prepare(`DELETE FROM ${t} WHERE expires_at<=?`).bind(now())));
   }
 };

@@ -2,12 +2,12 @@ import type { IdentityProvider } from './index';
 export const github: IdentityProvider = {
   id:'github', label:'GitHub',
   enabled: e => Boolean(e.GITHUB_CLIENT_ID && e.GITHUB_CLIENT_SECRET),
-  authorize(e, callback, state, mode) {
+  authorize(e, callback, state) {
     const url = new URL('https://github.com/login/oauth/authorize');
-    url.search = new URLSearchParams({client_id:e.GITHUB_CLIENT_ID!,redirect_uri:callback,state,scope:mode === 'recovery' ? 'read:user' : 'read:user user:email'}).toString();
+    url.search = new URLSearchParams({client_id:e.GITHUB_CLIENT_ID!,redirect_uri:callback,state,scope:'read:user user:email'}).toString();
     return url.href;
   },
-  async exchange(e, callback, code, mode) {
+  async exchange(e, callback, code) {
     const response = await fetch('https://github.com/login/oauth/access_token',{
       method:'POST',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({client_id:e.GITHUB_CLIENT_ID!,client_secret:e.GITHUB_CLIENT_SECRET!,redirect_uri:callback,code}),signal:AbortSignal.timeout(10000)
@@ -19,7 +19,6 @@ export const github: IdentityProvider = {
     if (!profileResponse.ok) throw new Error('provider_error');
     const profile = await profileResponse.json() as {id:number; login:string; name?:string};
     if (!Number.isSafeInteger(profile.id) || profile.id<=0) throw new Error('provider_error');
-    if (mode === 'recovery') return {subject:String(profile.id)};
     const emailResponse = await fetch('https://api.github.com/user/emails',{headers,signal:AbortSignal.timeout(10000)});
     if (!emailResponse.ok) throw new Error('provider_error');
     const emails = await emailResponse.json() as {email:string;primary:boolean;verified:boolean}[];

@@ -15,7 +15,7 @@ function form(csrf:string,returnTo:string,error='') {
 export const reauthRequired=(returnTo='',siteTitle?:string)=>{
  const target=safeReturnTo(returnTo,'/');
  const href='/account/reauth?return_to='+encodeURIComponent(target);
- return renderPage('需要再次验证身份','<section class="panel account-editor"><p>此操作需要验证当前密码，验证后 5 分钟内可执行敏感操作。仅第三方登录且无本地密码的账号暂不支持此操作。</p><div class="page-actions"><a class="button" href="'+escape(href)+'">验证身份</a><a class="button secondary" href="'+escape(target)+'">返回原页面</a></div></section>',{layout:'account',status:403,siteTitle});
+ return renderPage('需要再次验证身份','<section class="panel account-editor"><p>此操作需要验证当前密码，验证后 5 分钟内可执行敏感操作。</p><div class="page-actions"><a class="button" href="'+escape(href)+'">验证身份</a><a class="button secondary" href="'+escape(target)+'">返回原页面</a></div></section>',{layout:'account',status:403,siteTitle});
 };
 
 interface Helpers {session(r:Request,e:Env):Promise<User|null>;cookie(r:Request,e:Env,k:string):string;setCookie(r:Response,e:Env,k:string,v:string,age:number):void;form(r:Request):Promise<URLSearchParams>;limited(e:Env,key:string,max:number):Promise<boolean>}
@@ -40,7 +40,7 @@ export async function reauthenticate(r:Request,e:Env,h:Helpers):Promise<Response
   if(rateResponse) return rateResponse;
   if(await h.limited(e,'reauth:'+await hash(token),10))return tooManyAttempts(900,r,e.SITE_TITLE);
   if(!password || password.length>256 || !await verifyPassword(password,user.password_hash)) {
-   const res=renderPage('验证身份',form(csrf,returnTo,'密码不正确或此账号没有本地密码，请重试。'),{layout:'account',status:400,siteTitle:e.SITE_TITLE});
+   const res=renderPage('验证身份',form(csrf,returnTo,'密码不正确，请重试。'),{layout:'account',status:400,siteTitle:e.SITE_TITLE});
    return res;
   }
   const row=await e.DB.prepare('INSERT INTO reauth(session_hash,expires_at) SELECT s.token_hash,? FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND u.id=? AND u.password_hash=? AND u.disabled=0 AND s.expires_at>? ON CONFLICT(session_hash) DO UPDATE SET expires_at=excluded.expires_at RETURNING session_hash').bind(now()+300,await hash(token),user.id,user.password_hash,now()).first();

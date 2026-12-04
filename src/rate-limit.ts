@@ -45,12 +45,12 @@ async function enforce(e:RateLimitEnv,binding:RateLimiter|undefined,path:string,
 
 export async function ipRateLimit(r:Request,e:RateLimitEnv):Promise<Response|null> {
   const path=new URL(r.url).pathname;
-  if(r.method!=='POST' || !['/login','/register','/token','/account/avatar','/account/reauth','/account/password','/providers/github/start'].includes(path)) return null;
+  if(r.method!=='POST' || !['/login','/register','/token','/account/avatar','/account/reauth','/account/password','/account/email','/account/email/confirm','/providers/github/start'].includes(path)) return null;
   return enforce(e,path==='/token'?e.RATE_TOKEN_IP:e.RATE_IP,path,'ip',r.headers.get('CF-Connecting-IP') || 'unknown',r);
 }
 
 export async function userRateLimit(r:Request,e:RateLimitEnv,actorId:string):Promise<Response|null> {
   const path=new URL(r.url).pathname;
-  if(r.method!=='POST' || !['/account/avatar','/account/reauth','/account/password'].includes(path)) return null;
+  if(r.method!=='POST' || !['/account/avatar','/account/reauth','/account/password','/account/email','/account/email/confirm'].includes(path)) return null;
   return enforce(e,path==='/account/avatar'?e.RATE_AVATAR_USER:e.RATE_USER,path,'user',actorId,r);
 }

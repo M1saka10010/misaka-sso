@@ -38,7 +38,7 @@ npm run build       # wrangler deploy --dry-run，不发布
 | `src/admin.ts` | 用户、应用、GitHub 渠道、Resend 邮件、注册与全站主标题设置的 SSR 表单和受保护写入 |
 | `src/avatar.ts` | 头像公开读取、客户端裁剪、严格 JPEG 清理和受保护写入 |
 | `src/registration.ts` | 默认关闭的公开注册；始终创建 `guest`，不自动登录 |
-| `src/recovery.ts`、`src/mail.ts` | 邮箱验证、密码重置、GitHub 恢复、Resend 邮件 |
+| `src/recovery.ts`、`src/mail.ts` | 邮箱验证、密码重置、Resend 邮件 |
 | `src/social.ts`、`src/providers/` | 统一 OAuth state/绑定/会话事务及编译时 provider 适配器 |
 | `src/write-guard.ts`、`src/roles.ts` | 最终事务权限检查、角色层级 |
 | `src/rate-limit.ts` | Workers 原生限流与既有 D1 限流协作 |
@@ -87,7 +87,7 @@ npm run build       # wrangler deploy --dry-run，不发布
 - 授权码短时有效且原子单次消费；浏览器 session token、授权码、恢复 token 只保存哈希。Access Token audience 仅为 UserInfo；ID Token 不能当业务 API Access Token。
 - 中央会话约 8 小时；HTTPS Cookie 使用 `__Host-`、`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`。重新登录轮换旧会话，logout/禁用不等于撤销下游应用自己的会话。
 - 本地密码登录记录真实 `auth_time`；`max_age=0`/`prompt=login` 必须本地重新认证。GitHub 不得绕过新鲜度要求，也不得按邮箱自动开户、合并或绑定。
-- 所有后台写入和 GitHub 绑定要求当前会话 5 分钟内的本地密码重认证；后台敏感表单在打开前先验证，最终写入仍须事务内复核，纯第三方且无本地密码的账号不能绕过。
+- 所有账号必须设置本地密码。所有后台写入和 GitHub 绑定要求当前会话 5 分钟内的本地密码重认证；后台敏感表单在打开前先验证，最终写入仍须事务内复核。
 - 原生限流缺失/异常在 HTTPS 必须 fail closed 503；仅本机 HTTP 测试可有明确例外。原生 IP 限流先于 D1/body，用户限流在认证、Origin、CSRF 后且在 PBKDF2/JPEG/写入前。只信任 `CF-Connecting-IP`，不信任 `X-Forwarded-For`。
 - 邮件链接只从 `ISSUER` 构造，恢复响应避免账号枚举；公开调用调度邮件前必须限流。独立验证邮件申请入口已取消，未验证注册用户只有在登录密码校验通过后才自动重发，不得创建会话；`/verify-email` 仅确认有效邮件令牌。头像只接受受限制图片并服务端清理，不接受 SVG；头像属于公开资料。
 - `SIGNING_JWK`、私钥、`CONFIG_ENCRYPTION_KEY`、`RESEND_API_KEY`、Cloudflare token 不得写入模板、日志、GitHub Variables 或公开 JWKS。后台 GitHub/Resend Secret 只能保存为带独立 AES-GCM 上下文的密文且不回显；未配置后台记录时才兼容环境变量。加密根密钥不能直接更换；签名密钥轮换需另行设计新旧公钥重叠。

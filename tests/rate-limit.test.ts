@@ -6,7 +6,7 @@ import * as cryptoHelpers from '../src/crypto';
 import {ipRateLimit,userRateLimit} from '../src/rate-limit';
 
 const issuer='https://sso.example.test',token='rate-test-session';
-const paths=['/login','/register','/token','/account/avatar','/account/reauth','/account/password','/providers/github/start'];
+const paths=['/login','/register','/token','/account/avatar','/account/reauth','/account/password','/account/email','/account/email/confirm','/providers/github/start'];
 const accountPaths=['/account/avatar','/account/reauth','/account/password'];
 const binding=(success=true)=>({limit:vi.fn(async(_input:{key:string})=>({success}))});
 const bindings=()=>({RATE_IP:binding(),RATE_TOKEN_IP:binding(),RATE_USER:binding(),RATE_AVATAR_USER:binding()});

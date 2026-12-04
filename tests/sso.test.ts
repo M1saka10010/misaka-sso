@@ -150,7 +150,6 @@ test('ordinary users log in from home without OAuth client and cannot access adm
   await env.DB.prepare('INSERT INTO users(id,email,name,password_hash,username,nickname,role) VALUES(?,?,?,?,?,?,?)').bind('home-user','home@example.com','Home',await passwordHash('home-test-password',random()),'home_user','Home','user').run();
   const home=await call('/'); expect(await home.clone().text()).toContain('登录账户');
   expect(await home.clone().text()).not.toContain('管理员入口');
-  expect(await home.clone().text()).not.toContain('GitHub 账户恢复');
   const csrfCookie=cookie(home,'sso_csrf');
   const fields={destination:'account',email:'home@example.com',password:'home-test-password',csrf:csrfCookie.split('=')[1]};
   expect((await post('/login',{...fields,csrf:'bad'},csrfCookie)).status).toBe(403);
@@ -362,6 +361,7 @@ test('GitHub plugin: account and OIDC login require an explicitly bound identity
       const csrfCookie=cookie(page,'sso_csrf');
       const res=await post('/providers/github/start',{csrf:csrfCookie.split('=')[1],mode,...(mode==='login'?{authorization:query.toString()}:{})},csrfCookie+'; '+sessionCookie);
       expect(res.status).toBe(302);
+      expect(new URL(res.headers.get('Location')!).searchParams.get('scope')).toBe('read:user user:email');
       const state=new URL(res.headers.get('Location')!).searchParams.get('state')!;
       return {path:'/providers/github/callback?code=mock&state='+state,cookies:cookie(res,'sso_oauth')+'; '+sessionCookie};
     }

@@ -2,11 +2,12 @@ import {hash} from './crypto';
 
 export class WriteGuardRejected extends Error {}
 
-export async function guardedSessionWrite(db:D1Database,actorId:string,sessionToken:string,statements:D1PreparedStatement[]) {
+export async function guardedSessionWrite(db:D1Database,actorId:string,sessionToken:string,statements:D1PreparedStatement[],requireReauth=false) {
   const id=crypto.randomUUID();
   try {
     const results=await db.batch([
-      db.prepare('INSERT INTO write_guards(id,authorized) VALUES(?,EXISTS(SELECT 1 FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.disabled=0 AND s.token_hash=? AND s.expires_at>unixepoch()))').bind(id,actorId,await hash(sessionToken)),
+      db.prepare(`INSERT INTO write_guards(id,authorized) VALUES(?,EXISTS(SELECT 1 FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.disabled=0 AND s.token_hash=? AND s.expires_at>unixepoch()
+        ${requireReauth ? "AND u.password_hash LIKE 'pbkdf2$%' AND EXISTS(SELECT 1 FROM reauth r WHERE r.session_hash=s.token_hash AND r.expires_at>unixepoch())" : ''}))`).bind(id,actorId,await hash(sessionToken)),
       ...statements,
       db.prepare('DELETE FROM write_guards WHERE id=?').bind(id)
     ]);

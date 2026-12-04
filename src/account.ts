@@ -1,5 +1,6 @@
 import {isStrongPassword,PASSWORD_RULE,NEW_PASSWORD_ATTRS} from './password-policy.mjs';
 import type {Env,User} from './index';
+import {accountEmail} from './account-email';
 import {equal,hash,passwordHash,random,verifyPassword} from './crypto';
 import {guardedSessionWrite,WriteGuardRejected} from './write-guard';
 import {escape,renderPage,passwordStrength} from './ui';
@@ -62,7 +63,7 @@ if(passwordInput&&passwordStrength){
  update();
 }
 `;
-interface Helpers {
+export interface AccountHelpers {
  session(r:Request,e:Env):Promise<User|null>;
  cookie(r:Request,e:Env,k:string):string;
  setCookie(r:Response,e:Env,k:string,v:string,age:number):void;
@@ -79,19 +80,19 @@ function accountForm(e:Env,path:string,csrf:string,user:User,password:boolean,me
  const strength=passwordStrength('account-new_password');
  const fields=password
   ? '<p class="notice">修改后所有中央登录会话将失效，需要重新登录。第三方应用自身的会话可能仍有效。</p><div class="form-field"><label class="field" for="account-current_password">当前密码<input id="account-current_password" name="current_password" type="password" autocomplete="current-password" required maxlength="256"'+error('current_password')+'></label>'+errorText('current_password')+'</div><div class="form-field"><p class="muted" id="password-policy">'+PASSWORD_RULE+'</p><label class="field" for="account-new_password">新密码<input id="account-new_password" name="new_password" type="password" data-password-input '+NEW_PASSWORD_ATTRS+error('new_password','password-policy')+'></label>'+errorText('new_password')+strength+'</div><div class="form-field"><label class="field" for="account-confirm_password">确认新密码<input id="account-confirm_password" name="confirm_password" type="password" '+NEW_PASSWORD_ATTRS+error('confirm_password')+'></label>'+errorText('confirm_password')+'</div>'
-  : '<div class="form-field"><label class="field" for="account-nickname">昵称<input id="account-nickname" name="nickname" value="'+escape(user.nickname)+'" required maxlength="100" autocomplete="nickname"'+error('nickname')+'></label>'+errorText('nickname')+'</div><p class="muted">用户名、邮箱和角色由管理员管理。</p>';
+  : '<div class="form-field"><label class="field" for="account-nickname">昵称<input id="account-nickname" name="nickname" value="'+escape(user.nickname)+'" required maxlength="100" autocomplete="nickname"'+error('nickname')+'></label>'+errorText('nickname')+'</div><p class="muted">用户名和角色由管理员管理。</p>';
  return renderPage(password?'修改密码':'修改昵称','<section class="panel account-editor"><p class="muted">'+(password?'定期更新密码，保护你的统一身份。':'昵称会显示在账户中心和接入应用中。')+'</p>'+(message?'<p class="notice error" role="alert">'+escape(message)+'</p>':'')+'<form class="stack account-form" method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+escape(csrf)+'">'+fields+'<div class="form-actions"><a class="button secondary" href="/">取消</a><button type="submit">保存'+(password?'新密码':'昵称')+'</button></div></form></section>'+(password?'<script src="/assets/account.js" defer></script>':''),{layout:'account',status,siteTitle:e.SITE_TITLE});
 }
 
-export async function account(r:Request,e:Env,h:Helpers):Promise<Response|null> {
+export async function account(r:Request,e:Env,h:AccountHelpers):Promise<Response|null> {
  const url=new URL(r.url), path=url.pathname;
  if(r.method==='GET' && path==='/assets/account.js') return new Response(profileScript,{headers:{'Content-Type':'text/javascript; charset=utf-8'}});
- if(!['/account/profile','/account/password'].includes(path)) return null;
+ if(!['/account/profile','/account/password','/account/email','/account/email/confirm'].includes(path)) return null;
  const user=await h.session(r,e);
  const fail=(message:string,status:number)=>renderPage('操作未完成','<section class="panel"><p class="notice error" role="alert">'+escape(message)+'</p><a class="button secondary" href="'+path+'">返回重试</a></section>',{layout:'account',status,siteTitle:e.SITE_TITLE});
  if(!user) return renderPage('请先登录','<section class="panel"><p>登录状态已失效，请重新登录。</p><a class="button" href="/">前往登录</a></section>',{layout:'auth',status:401,siteTitle:e.SITE_TITLE});
+ if(path.startsWith('/account/email')) return accountEmail(r,e,h,user);
  const password=path.endsWith('/password');
- if(password && !user.password_hash.startsWith('pbkdf2$')) return fail('此账号仅使用第三方身份登录，尚未设置本地密码。请在第三方平台管理密码。',400);
  if(r.method==='POST') {
   if(r.headers.get('Origin')!==e.ISSUER) return fail('请求来源校验失败',403);
   const p=await h.form(r),csrf=h.cookie(r,e,'account_csrf');

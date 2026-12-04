@@ -4,8 +4,8 @@ export interface IdentityProvider {
   id: string;
   label: string;
   enabled(env: ProviderEnv): boolean;
-  authorize(env: ProviderEnv, callback: string, state: string, mode?: 'recovery'): string;
-  exchange(env: ProviderEnv, callback: string, code: string, mode?: 'recovery'): Promise<ExternalProfile>;
+  authorize(env: ProviderEnv, callback: string, state: string): string;
+  exchange(env: ProviderEnv, callback: string, code: string): Promise<ExternalProfile>;
 }
 import { github } from './github';
 // Register additional providers here. Each adapter owns its upstream protocol.

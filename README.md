@@ -95,7 +95,8 @@ npm run deploy
 ## 配置账号与登录方式
 
 - **用户与权限**（`/admin/users`）：`owner` 可管理所有角色；`admin` 可管理 `user`、`guest` 和应用设置，但不能授予管理角色或修改其他管理账号。普通用户在账户中心修改昵称、头像和密码。后台敏感写入需要当前会话在 5 分钟内完成本地密码重认证。
-- **GitHub 登录**（`/admin/providers`）：创建 GitHub **OAuth App**，把后台显示的 `{ISSUER}/providers/github/callback` 原样填入 GitHub 的 *Authorization callback URL*。这不是业务应用的 OIDC 回调。将 GitHub Client ID 和 Client Secret 保存到后台并启用。用户先用本地密码登录，完成近期密码验证，再从账户中心点击「绑定 GitHub 账号」。不会按 GitHub 邮箱自动开户、合并账号或建立绑定。
+- **修改邮箱**（账户中心 → 个人资料 → 修改邮箱）：需要已配置邮件服务和近期本地密码验证。在发起修改的会话中输入新邮箱收到的验证码（10 分钟有效）。确认前仍使用旧邮箱；成功后中央会话和旧恢复链接失效，请用新邮箱重新登录。
+- **GitHub 登录**（`/admin/providers`）：所有账号均需设置本地密码，GitHub 仅作为绑定后的额外登录方式。创建 GitHub **OAuth App**，把后台显示的 `{ISSUER}/providers/github/callback` 原样填入 GitHub 的 *Authorization callback URL*。这不是业务应用的 OIDC 回调。将 GitHub Client ID 和 Client Secret 保存到后台并启用。用户先用本地密码登录，完成近期密码验证，再从账户中心点击「绑定 GitHub 账号」。不会按 GitHub 邮箱自动开户、合并账号或建立绑定。
 - **验证邮件与找回密码**（`/admin/mail`）：填写 Resend API Key 和已验证域名下的发件地址。模板的 `no-reply@example.test` 不是生产发件地址。重置邮件只发给已验证邮箱。后台保存的 GitHub 和 Resend 密钥在 D1 中加密；不要直接更换 `CONFIG_ENCRYPTION_KEY`，否则已有密文无法解密。
 - **公开注册**（`/admin/registration`）：默认关闭。需要开放时先配好邮件；注册只创建 `guest`，不自动登录。用户必须验证邮箱才能登录，未收到验证邮件可用注册邮箱和正确密码登录以触发重发。
 

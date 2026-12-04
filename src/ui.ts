@@ -313,7 +313,7 @@ export interface PageOptions {
 const returnPaths = new Set([
   '/', '/authorize', '/admin', '/admin/users', '/admin/users/new', '/admin/users/edit',
   '/admin/clients', '/admin/clients/new', '/admin/clients/edit', '/admin/providers', '/admin/mail',
-  '/admin/registration', '/admin/appearance', '/account/avatar', '/account/password', '/account/profile',
+  '/admin/registration', '/admin/appearance', '/account/avatar', '/account/password', '/account/profile', '/account/email', '/account/email/confirm',
 ]);
 
 /** Only allow local GET destinations; never accept an external return URL. */

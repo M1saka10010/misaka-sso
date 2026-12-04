@@ -3,7 +3,7 @@ import { Miniflare } from 'miniflare';
 import { readFileSync, readdirSync } from 'node:fs';
 import { exportJWK, generateKeyPair } from 'jose';
 import worker, { type Env } from '../src/index';
-import { hash, now, passwordHash, random, verifyPassword } from '../src/crypto';
+import { hash, now, passwordHash, random } from '../src/crypto';
 import { providers } from '../src/providers';
 import { encryptSecret } from '../src/providers/config';
 
@@ -106,12 +106,10 @@ test.each(['password','save','create'])('role hierarchy rechecked at commit: %s'
   expect(await db.prepare("SELECT password_hash FROM users WHERE id='target'").first('password_hash')).toBe(storedPassword);
 });
 
-for (const mode of ['unbound login', 'legacy GitHub-only login', 'existing login', 'binding']) {
-  const legacy = mode === 'legacy GitHub-only login';
-  test.each(legacy ? ['none'] : ['disable', 'change config', 'none'])('provider ' + mode + ': %s during external exchange', async change => {
+for (const mode of ['unbound login', 'existing login', 'binding']) {
+  test.each(['disable', 'change config', 'none'])('provider ' + mode + ': %s during external exchange', async change => {
     const profile = { subject: 'external-subject', email: 'external@example.com', nickname: 'External' };
-    if (legacy) await db.prepare("UPDATE users SET password_hash='!' WHERE id='target'").run();
-    if (legacy || mode === 'existing login') await db.prepare('INSERT INTO identities VALUES(?,?,?)').bind('github', profile.subject, 'target').run();
+    if (mode === 'existing login') await db.prepare('INSERT INTO identities VALUES(?,?,?)').bind('github', profile.subject, 'target').run();
     const usersBefore = await rows('users'), identitiesBefore = await rows('identities');
     const sessionsBefore = await rows('sessions'), reauthBefore = await rows('reauth');
     const page = await call('/', { headers: { Cookie: session } }), cc = cookie(page, 'sso_csrf');
@@ -127,7 +125,7 @@ for (const mode of ['unbound login', 'legacy GitHub-only login', 'existing login
     expect(exchange).toHaveBeenCalledTimes(1);
     expect(await rows('oauth_states')).toEqual([]);
     expect(await rows('users')).toEqual(usersBefore);
-    const loginDenied = legacy || mode === 'unbound login';
+    const loginDenied = mode === 'unbound login';
     if (loginDenied || change !== 'none') {
       if (loginDenied) {
         expect(response.status).toBe(403);
@@ -157,67 +155,10 @@ for (const mode of ['unbound login', 'legacy GitHub-only login', 'existing login
   });
 }
 
-test.each(['success', 'wrong subject', 'binding removed during exchange', 'config changed before reset'])('GitHub-only recovery: %s', async outcome => {
-  const entry = '/providers/github/recovery';
-  await db.prepare("UPDATE users SET password_hash='!',username='local_user' WHERE id='target'").run();
-  await db.prepare("INSERT INTO identities VALUES('github','123','target')").run();
-  await db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES('old','target',unixepoch()+600)").run();
-  const identities = await rows('identities'), sessions = await rows('sessions');
-  expect(await (await call('/')).text()).not.toContain(`href="${entry}">GitHub 账户恢复`);
-  const page = await call(entry), csrfCookie = cookie(page, 'sso_github_recovery_csrf');
-  expect(await page.text()).toContain('name="user_id"');
-  const csrf = csrfCookie.split('=')[1];
-  expect((await post(entry+'/start', {csrf, email:'target@example.com'}, csrfCookie)).status).toBe(400);
-  expect((await post(entry+'/start', {csrf:'bad',user_id:'target'}, csrfCookie)).status).toBe(403);
-  const start = await post(entry+'/start', {csrf,user_id:'local_user'}, csrfCookie);
-  expect(start.status).toBe(302);
-  const oauth = new URL(start.headers.get('Location')!), browser = cookie(start, 'sso_github_recovery');
-  const registered = issuer + '/providers/github/callback';
-  expect(oauth.searchParams.get('redirect_uri')).toBe(registered);
-  expect(oauth.searchParams.get('scope')).not.toContain('email');
-  const params = '?code=mock&state=' + oauth.searchParams.get('state');
-  const callback = outcome === 'success' ? '/providers/github/callback' : entry+'/callback';
-  const exchange = vi.spyOn(providers.get('github')!, 'exchange').mockImplementation(async () => {
-    if (outcome === 'binding removed during exchange') await db.prepare("DELETE FROM identities WHERE user_id='target'").run();
-    return {subject:outcome === 'wrong subject' ? '456' : '123'};
-  });
-  expect((await call(callback+params, {headers:{Cookie:browser.replace('sso_github_recovery=', 'sso_oauth=')}})).status).toBe(400);
-  expect((await call(callback+params+'&code=extra', {headers:{Cookie:browser}})).status).toBe(400);
-  expect(exchange).not.toHaveBeenCalled();
-  const response = await call(callback+params, {headers:{Cookie:browser}});
-  expect(exchange).toHaveBeenCalledWith(expect.anything(), registered, 'mock', 'recovery');
-  expect((await call(callback+params, {headers:{Cookie:browser}})).status).toBe(400);
-  expect(await rows('sessions')).toEqual(sessions);
-  if (outcome === 'wrong subject' || outcome === 'binding removed during exchange') {
-    expect(response.status).toBe(400);
-    expect(await rows('account_action_tokens')).toEqual([]);
-    return;
+test('GitHub-only recovery routes are unavailable', async () => {
+  for (const path of ['/providers/github/recovery', '/providers/github/recovery/start', '/providers/github/recovery/callback']) {
+    expect((await call(path)).status).toBe(404);
   }
-  expect(response.status).toBe(302);
-  const reset = response.headers.get('Location')!, token = new URL(reset,issuer).searchParams.get('token')!;
-  expect(await rows('account_action_tokens')).toMatchObject([{purpose:'reset_github',token_hash:await hash(token),subject:'123'}]);
-  const resetPage = await call(reset), resetCookie = cookie(resetPage,'sso_reset_password_csrf');
-  const resetHtml = await resetPage.text();
-  expect(resetHtml).toContain('确认新密码');
-  expect(resetHtml).toContain('data-password-input');
-  expect(resetHtml).toContain('data-password-strength');
-  expect(resetHtml).toContain('<script src="/assets/account.js" defer></script>');
-  const fields = {csrf:resetCookie.split('=')[1],token,password:'NewPass1!',confirm_password:'NewPass1!'};
-  if (outcome === 'config changed before reset') await db.prepare("UPDATE provider_configs SET client_id='new-id' WHERE provider='github'").run();
-  const done = await post('/reset-password',fields,resetCookie);
-  expect(done.status).toBe(outcome === 'success' ? 200 : 400);
-  if (outcome === 'success') {
-    expect(await done.text()).toContain('密码已重置');
-    const stored = await db.prepare("SELECT password_hash FROM users WHERE id='target'").first<string>('password_hash');
-    expect(await verifyPassword(fields.password, stored!)).toBe(true);
-    expect(await db.prepare("SELECT 1 FROM sessions WHERE user_id='target'").first()).toBeNull();
-    expect(await rows('account_action_tokens')).toEqual([]);
-    expect((await post('/reset-password',fields,resetCookie)).status).toBe(400);
-  } else {
-    expect(await db.prepare("SELECT password_hash FROM users WHERE id='target'").first('password_hash')).toBe('!');
-    expect(await rows('sessions')).toEqual(sessions);
-  }
-  expect(await rows('identities')).toEqual(identities);
 });
 
 async function accessToken(redirectUri = redirect) {

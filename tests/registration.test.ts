@@ -93,6 +93,73 @@ async function login(value=password) {
   return sessionCookie!;
 }
 
+test('account email changes require local reauthentication and proof of the new address in the initiating session', async () => {
+  const path='/account/email', confirm=path+'/confirm', email='changed@example.test';
+  await toggle('1');
+  const reg=await form('/register');
+  await post('/register',{...applicant,csrf:reg.csrf},reg.cookies);
+  await verifyLatest();
+  const session=await login();
+  expect(await (await get('/',session)).text()).toContain('href="/account/email"');
+  expect((await get(path)).status).toBe(401);
+  expect((await get(path,session)).status).toBe(403);
+  const auth=await form('/account/reauth?return_to=%2Faccount%2Femail','/account/reauth',session);
+  expect(await (await post('/account/reauth',{csrf:auth.csrf,password,return_to:path},auth.cookies)).text()).toContain('href="/account/email"');
+  const f=await form(path,path,session);
+  const submit=(address:string)=>post(path,{email:address,csrf:f.csrf},f.cookies);
+  expect((await post(path,{email,csrf:'wrong'},f.cookies)).status).toBe(403);
+  const invalid=await submit('<bad>');
+  expect(invalid.status).toBe(400);
+  const invalidHtml=await invalid.text();
+  expect(invalidHtml).toContain('value="&lt;bad&gt;"');
+  expect(invalidHtml).toContain('class="notice error" role="alert"');
+  expect(invalidHtml).toContain('aria-invalid="true" aria-describedby="new-email-error"');
+  expect(invalidHtml).toContain('</label><span class="field-error" id="new-email-error">请输入有效的邮箱地址。</span>');
+  const send=await submit(email.toUpperCase());
+  expect(send.headers.get('Location')).toBe(confirm);
+  const sentCode=()=>{
+    const body=JSON.parse(String(mailFetch.mock.lastCall![1]?.body));
+    expect(body.to).toEqual([email]);
+    return body.text.match(/验证码：([\w-]{12})/)[1] as string;
+  };
+  const first=sentCode();
+  const c=await form(confirm,confirm,session);
+  for(const [page,action] of [[f,'发送验证码'],[c,'确认修改邮箱']] as const) {
+    expect(page.pageHtml).toContain('<section class="panel account-editor"><p class="muted">');
+    expect(page.html).toContain('<form class="stack account-form"');
+    expect(page.html).toContain('<div class="form-field"><label class="field"');
+    expect(page.html).toContain(`<div class="form-actions"><a class="button secondary" href="/">取消</a><button type="submit">${action}</button>`);
+    expect(page.html).not.toContain('aria-invalid');
+  }
+  expect(c.html).toContain('autocomplete="one-time-code"');
+  expect(c.html).toContain('autocapitalize="none"');
+  expect(c.html).toContain('spellcheck="false"');
+  expect(c.html).toContain('pattern="[A-Za-z0-9_-]{12}"');
+  expect(c.html).toContain('<a href="/account/email">更换地址或重新申请验证码</a>');
+  const retry=await form(path,path,session);
+  expect(retry.html).toContain(`value="${email}"`);
+  expect((await post(path,{email,csrf:retry.csrf},retry.cookies)).status).toBe(303);
+  const code=sentCode();
+  expect(await env.DB.prepare('SELECT code_hash FROM email_changes').first('code_hash')).toBe(await hash(code));
+  expect(await env.DB.prepare('SELECT email FROM users WHERE username=?').bind(applicant.username).first('email')).toBe(applicant.email);
+  const verify=(value:string)=>post(confirm,{csrf:c.csrf,code:value},c.cookies);
+  const stale=await verify(first);
+  expect(stale.status).toBe(400);
+  const staleHtml=await stale.text();
+  expect(staleHtml).toContain('aria-invalid="true" aria-describedby="email-code-error"');
+  expect(staleHtml).toContain('</label><span class="field-error" id="email-code-error">');
+  expect(staleHtml).not.toContain(first);
+  const changed=await verify(code);
+  expect(changed.status).toBe(303);
+  expect(await (await get(changed.headers.get('Location')!)).text()).toContain('请使用新邮箱重新登录');
+  expect((await verify(code)).status).toBe(401);
+  expect(await env.DB.prepare('SELECT email,email_verified_at FROM users WHERE username=?').bind(applicant.username).first()).toEqual({email,email_verified_at:expect.any(Number)});
+  expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM email_changes').first('n')).toBe(0);
+  expect((await tryLogin(password)).headers.get('Location')).toBeNull();
+  const l=await form('/','/login');
+  expect((await post('/login',{destination:'account',email,password,csrf:l.csrf},l.cookies)).status).toBe(302);
+});
+
 test('registration verification and forgotten password use distinct one-time email links', async () => {
   expect(await (await get('/')).text()).not.toContain('重新发送验证邮件');
   await toggle('1');

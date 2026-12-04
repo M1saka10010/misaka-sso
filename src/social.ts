@@ -92,15 +92,13 @@ export async function social(r:Request,e:Env,h:Helpers):Promise<Response|null> {
   if (!accountLogin && !await h.authorization(auth,e)) return fail('invalid_request');
   if (!identity) return fail('identity_not_bound',403);
   const userId = identity.user_id;
-  const active = await e.DB.prepare("SELECT auth_version,password_hash!='!' AS has_password FROM users WHERE id=? AND disabled=0 AND (email_verification_required=0 OR email_verified_at IS NOT NULL)").bind(userId).first<{auth_version:number;has_password:number}>();
+  const active = await e.DB.prepare("SELECT auth_version FROM users WHERE id=? AND disabled=0 AND password_hash LIKE 'pbkdf2$%' AND (email_verification_required=0 OR email_verified_at IS NOT NULL)").bind(userId).first<{auth_version:number}>();
   if (!active) return fail('identity_not_bound',403);
-  // Legacy GitHub-only accounts have an identity row without a local password.
-  if (!active.has_password) return fail('identity_not_bound',403);
   auth.delete('prompt'); const token = random();
   const tokenHash=await hash(token);
   try {
     const [created]=await e.DB.batch([
-      e.DB.prepare(`INSERT INTO sessions(token_hash,user_id,expires_at) SELECT ?,id,? FROM users WHERE id=? AND auth_version=? AND disabled=0 AND (email_verification_required=0 OR email_verified_at IS NOT NULL) AND password_hash!='!' AND EXISTS (SELECT 1 FROM identities WHERE provider=? AND subject=? AND user_id=users.id) AND ${providerCurrent} RETURNING token_hash`).bind(tokenHash,now()+28800,userId,active.auth_version,provider.id,profile.subject,...generationArgs),
+      e.DB.prepare(`INSERT INTO sessions(token_hash,user_id,expires_at) SELECT ?,id,? FROM users WHERE id=? AND auth_version=? AND disabled=0 AND (email_verification_required=0 OR email_verified_at IS NOT NULL) AND password_hash LIKE 'pbkdf2$%' AND EXISTS (SELECT 1 FROM identities WHERE provider=? AND subject=? AND user_id=users.id) AND ${providerCurrent} RETURNING token_hash`).bind(tokenHash,now()+28800,userId,active.auth_version,provider.id,profile.subject,...generationArgs),
       e.DB.prepare('DELETE FROM sessions WHERE token_hash=? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=?)').bind(await hash(h.cookie(r,e,'session')),tokenHash)
     ]);
     if(!created.results.length)return fail('account_or_provider_changed',409);

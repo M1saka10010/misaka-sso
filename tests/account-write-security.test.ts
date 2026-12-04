@@ -39,6 +39,8 @@ async function revoke(change:string){
  if(change==='binding') await db.prepare("UPDATE sessions SET user_id='target'").run();
  if(change==='demotion') await db.prepare("UPDATE users SET role='user' WHERE id='actor'").run();
  if(change==='promoted target') await db.prepare("UPDATE users SET role='owner' WHERE id='target'").run();
+ if(change==='address taken') await db.prepare("UPDATE users SET email='new@example.com' WHERE id='target'").run();
+ if(change==='expired code') await db.prepare('UPDATE email_changes SET expires_at=unixepoch()').run();
  if(change==='no reauth') await db.prepare('DELETE FROM reauth').run();
  if(change==='expired reauth') await db.prepare('UPDATE reauth SET expires_at=unixepoch()').run();
 }
@@ -78,6 +80,20 @@ for(const action of ['save','remove']){
   expect(await rows('write_guards')).toEqual([]);
  });
 }
+test.each(['logout','disable','binding','expired reauth','address taken','expired code'])('email confirmation: %s before final write',async change=>{
+  const next='new@example.com',code='ExampleCode1',sessionHash=await hash(token);
+  await db.prepare("UPDATE users SET password_hash='pbkdf2$test' WHERE id='actor'").run();
+  actor.password_hash='pbkdf2$test';
+  await db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,'actor',unixepoch()+3600)").bind(sessionHash).run();
+  await db.prepare('INSERT INTO reauth VALUES(?,unixepoch()+300)').bind(sessionHash).run();
+  await db.prepare("INSERT INTO email_changes VALUES('actor',?,?,?,unixepoch()+600)").bind(sessionHash,next,await hash(code)).run();
+  const calls=atBatch(1,change);
+  const res=await account(post('/account/email/confirm',{code}),env,helpers);
+  expect(calls()).toBe(1);expect([400,403]).toContain(res?.status);
+  expect(await db.prepare("SELECT email,email_verified_at FROM users WHERE id='actor'").first()).toEqual({email:'actor@example.com',email_verified_at:null});
+  expect(await rows('write_guards')).toEqual([]);
+});
+
 test.each(['logout','disable','expiry','binding','none'])('nickname: %s before final write',async change=>{
  const calls=atBatch(1,change);
  const res=await account(post('/account/profile',{nickname:'Changed'}),env,helpers);

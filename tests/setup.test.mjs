@@ -42,6 +42,7 @@ it('local demo retries a weak candidate and prints the password seeded for its o
   await import('../scripts/demo.mjs');
   const seed = writeFileSync.mock.calls.find(([file]) => file === 'bootstrap.sql')[1];
   expect(seed).toMatch(/'demo-admin'[^;]+,'owner'\);/);
+  expect(seed.match(/INSERT INTO users/g)).toHaveLength(1);
   const password = log.mock.calls.find(([message]) => message.startsWith('Demo password: '))[0].slice('Demo password: '.length);
   expect(isStrongPassword(password)).toBe(true);
   const [, salt, digest] = seed.match(/pbkdf2\$100000\$([\w-]+)\$([\w-]+)/);
